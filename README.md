@@ -13,7 +13,7 @@
 - Spring Boot Actuator
 - Maven Wrapper
 - 优雅停机与健康检查配置
-- 按检索链路划分的模块包
+- Spring Boot 常规分层包结构
 - 应用上下文测试
 
 数据库、OpenSearch、PDFBox 和模型客户端将在对应实施阶段接入，避免脚手架在尚未确定技术细节时产生无效耦合。
@@ -44,18 +44,18 @@ curl http://localhost:8080/actuator/info
 ./mvnw test
 ```
 
-## 模块边界
+## 代码分层
 
 ```text
-ingestion    文档导入与任务管理
-parsing      PDF 解析、OCR 和页码映射
-chunking     文本分块与来源信息维护
-indexing     Embedding 与索引写入
-retrieval    关键词/向量召回、过滤与融合
-reranking    候选结果精排
-generation   LLM 回答与引用组装
-evaluation   检索与回答质量评测
-shared       少量跨模块公共能力
+controller   HTTP 接口与参数校验
+service      业务流程与检索链路编排
+repository   PostgreSQL 持久化访问
+entity       持久化实体
+dto          API 请求与响应对象
+client       OCR、模型和搜索引擎客户端
+config       Spring 与基础设施配置
+job          异步任务及调度入口
+exception    业务异常与统一错误处理
 ```
 
-以上模块当前在同一个 Spring Boot 进程内运行。模块之间后续通过明确接口协作，不直接共享内部实现。
+`service` 内部再按检索链路划分为 `ingestion`、`parsing`、`chunking`、`indexing`、`search`、`answer` 和 `evaluation` 子包。这样保留 Spring Boot 常规分层，同时避免把所有业务实现堆在一个 `service` 包中。

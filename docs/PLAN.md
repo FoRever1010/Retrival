@@ -72,20 +72,21 @@ PDF 上传
 
 执行离线检索评测，用于区分“检索是否准确”和“回答是否准确”。该能力默认作为内部工具或管理接口，不对普通用户开放。
 
-## 5. 内部模块规划
+## 5. Java 代码分层
 
 ```text
-ingestion    PDF 导入、文件管理和任务创建
-parsing      PDF 解析、OCR、文本清洗和页码映射
-chunking     文本分块及上下文信息维护
-indexing     Embedding 生成与索引写入
-retrieval    关键词召回、向量召回、过滤和结果融合
-reranking    候选结果精排
-generation   LLM 回答生成与引用组装
-evaluation   检索质量和回答质量评测
+controller   HTTP API 与参数校验
+service      业务流程及检索链路编排
+repository   PostgreSQL 持久化访问
+entity       持久化实体
+dto          API 请求与响应对象
+client       PaddleOCR、模型和 OpenSearch 客户端
+config       Spring 与基础设施配置
+job          异步任务及调度入口
+exception    业务异常与统一错误处理
 ```
 
-这些模块初期位于同一个 Spring Boot 应用中，通过明确的 Java 接口隔离，暂不作为独立服务部署。
+`service` 层内部继续按 `ingestion`、`parsing`、`chunking`、`indexing`、`search`、`answer` 和 `evaluation` 划分业务子包。项目初期仍是单个 Spring Boot 应用，不拆分为独立服务。
 
 ## 6. 候选技术栈
 
@@ -188,7 +189,7 @@ evaluation   检索质量和回答质量评测
 
 - [x] 创建 Spring Boot 模块化单体脚手架。
 - [x] 配置 Maven Wrapper、Web MVC、Validation 和 Actuator。
-- [x] 建立与目标检索链路对应的 Java 包边界。
+- [x] 建立 Spring Boot 常规分层，并在 Service 层保留检索链路子包。
 - [x] 确认 PDF 输入特征及第一版图表处理范围。
 - [x] 确认 PDFBox + 独立 PaddleOCR 服务的解析边界。
 - [ ] 确认典型检索问题与分块策略。
