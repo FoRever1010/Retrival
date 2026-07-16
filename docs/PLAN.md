@@ -14,6 +14,7 @@
 - 优先保证检索结果可解释、可追溯到原 PDF 页码。
 - 先验证检索质量，再接入 LLM 生成答案。
 - 数据规模虽小，仍保留异步任务、幂等、失败重试和可观测性等生产化设计。
+- 在线接口使用 Spring MVC；后台任务使用数据库任务表和有界线程池，当前不引入 Project Reactor。
 
 ### 2.1 PDF 输入范围
 
@@ -29,8 +30,10 @@
 - Spring Boot 主服务负责上传、任务编排、解析流程、质量判断和结果存储。
 - 使用 Apache PDFBox 逐页提取文本、页码及可用的位置信息。
 - 每页独立判断文本层质量；无文本、乱码或质量不足的页面进入 OCR 流程。
-- OCR 通过 Java 接口抽象，由主服务使用 HTTP 调用独立的 Python/PaddleOCR 容器。
-- OCR 返回文本、文本坐标、置信度和对应页码，主服务不直接依赖 PaddleOCR 的内部数据模型。
+- OCR 通过 Java Client 接口抽象，由主服务使用 API Key 调用外部 OCR 服务。
+- 外部 OCR 接受 PDF 时直接提交 PDF 或文件地址；只接受图片时，Java 使用 PDFBox 将低质量页面单页渲染后流式上传。
+- OCR 返回文本、文本坐标、置信度和对应页码，主服务不直接依赖供应商数据模型。
+- OCR、Embedding、Rerank 和 LLM 均使用外部推理服务，本地不部署 Python 模型服务或 GPU 推理任务。
 - 引用同时保留 PDF 实际页码 `pdfPageNumber`；能够识别时，再保存印刷页码 `printedPageLabel`。
 
 ## 3. 目标链路
@@ -40,7 +43,7 @@ PDF 上传
   -> 文件存储
   -> PDFBox 逐页解析
   -> 文本层质量检测
-  -> 低质量页面调用 PaddleOCR
+  -> 低质量页面调用外部 OCR API
   -> 文本清洗与结构识别
   -> Chunk 分块
   -> Embedding
@@ -80,7 +83,7 @@ service      业务流程及检索链路编排
 repository   PostgreSQL 持久化访问
 entity       持久化实体
 dto          API 请求与响应对象
-client       PaddleOCR、模型和 OpenSearch 客户端
+client       OCR、模型和 OpenSearch 客户端
 config       Spring 与基础设施配置
 job          异步任务及调度入口
 exception    业务异常与统一错误处理
@@ -97,8 +100,7 @@ exception    业务异常与统一错误处理
 - PostgreSQL：文档元数据、任务状态、版本和权限信息
 - OpenSearch：BM25 全文检索、向量检索、过滤和高亮
 - Apache PDFBox：PDF 文本及页码提取
-- OCR：通过 Java 接口和 HTTP 调用独立的 Python/PaddleOCR 容器
-- Embedding、Rerank、LLM：通过自定义 Java 接口适配外部模型
+- OCR、Embedding、Rerank、LLM：通过自定义 Java Client 接口适配外部模型 API
 - Flyway：数据库结构版本管理
 - Testcontainers：数据库和搜索引擎集成测试
 - Micrometer + OpenTelemetry：指标、日志关联和链路追踪
@@ -110,7 +112,7 @@ exception    业务异常与统一错误处理
 - [x] 确认 PDF 类型：文献、病例和图文混合 PDF，包含电子文本页与扫描页。
 - [x] 确认语言范围：中文、英文及中英混合。
 - [x] 确认第一版图表范围：保留可提取文字和图注，不做图像语义理解及表格结构还原。
-- [x] 确认 OCR 边界：Java 主服务通过 HTTP 调用独立 PaddleOCR 容器。
+- [x] 确认模型边界：OCR、Embedding、Rerank 和 LLM 均由 Java 调用外部 API。
 - 确认是否需要用户、知识库和文档级权限隔离。
 - 对比并确定索引方案：OpenSearch，或 PostgreSQL 全文检索 + pgvector。
 - 确定 Embedding、Rerank 和 LLM 的模型来源及调用方式。
@@ -121,7 +123,7 @@ exception    业务异常与统一错误处理
 
 - 上传并保存 PDF。
 - 使用 PDFBox 按页提取文本。
-- 实现逐页文本层质量检测，并对低质量页面调用 PaddleOCR。
+- 实现逐页文本层质量检测，并对低质量页面调用外部 OCR API。
 - 保存 OCR 文本、坐标、置信度和页码映射。
 - 实现基础文本清洗和分块。
 - 建立关键词索引。
@@ -175,6 +177,7 @@ exception    业务异常与统一错误处理
 - Kubernetes
 - 多个可独立部署的微服务
 - 由 LangChain4j 等框架主导的核心领域模型
+- Project Reactor 和全链路响应式改造
 - 病例敏感信息识别与脱敏
 - 图片内容语义理解
 - 表格行列结构还原
@@ -193,6 +196,6 @@ exception    业务异常与统一错误处理
 - [x] 配置 Maven Wrapper、Web MVC、Validation 和 Actuator。
 - [x] 建立 Spring Boot 常规分层，并在 Service 层保留检索链路子包。
 - [x] 确认 PDF 输入特征及第一版图表处理范围。
-- [x] 确认 PDFBox + 独立 PaddleOCR 服务的解析边界。
+- [x] 确认 PDFBox + 外部 OCR API 的解析边界。
 - [x] 确认典型检索问题与父子分块策略。
 - [ ] 设计文档领域模型与上传 API。
