@@ -1,7 +1,5 @@
 # Retrieval Service
 
-_面向少量 PDF 的检索、引用与问答服务。_
-
 ---
 
 ## 📋 项目定位
