@@ -30,7 +30,7 @@ flowchart LR
 | PDFBox 原生文本解析 | Embedding 推理 |
 | 文本质量判断和 OCR 路由 | Rerank 推理 |
 | 文本清洗和父子分块 | LLM 推理 |
-| OpenSearch 索引和混合召回 | 返回供应商响应 |
+| 关键词、向量索引和混合召回 | 返回供应商响应 |
 | 回答编排、引用和评测 | 不运行在本地服务器 |
 
 所有模型均通过 API Key 调用外部服务，本地不运行 OCR、Embedding、Rerank 或 LLM 模型，也不需要 GPU。Java 通过自定义 Client 接口隔离不同供应商的请求和响应模型。
@@ -40,13 +40,16 @@ flowchart LR
 ## 🔧 技术栈
 
 - Java 17、Spring Boot 4.0.7、Spring MVC
-- PostgreSQL、OpenSearch
+- PostgreSQL：文档元数据、Chunk 和全文检索
+- pgvector：Child Chunk 向量存储和相似度检索
 - Apache PDFBox
 - 外部 OCR、Embedding、Rerank 和 LLM API
 - Maven Wrapper、Testcontainers
 - Micrometer、OpenTelemetry
 
-在线 API 使用 Spring MVC。后台文档处理使用数据库任务表和有界线程池，当前不引入 Project Reactor。
+在线 API 使用 Spring MVC。后台文档处理使用有界线程池，任务状态只用于运行时实时查询，当前不持久化，也不引入 Project Reactor。
+
+第一版全部部署在同一台服务器：PostgreSQL 同时承担关系数据、全文检索和 pgvector 向量检索；Java 负责中文分词以及关键词结果与向量结果的融合。当前不部署 OpenSearch。
 
 `pdf-parse` Python 项目仅作为独立的 PDF 解析实验项目，不是本服务的生产依赖。
 
@@ -79,7 +82,14 @@ curl http://localhost:8080/actuator/health
 
 ## 🔗 文档
 
-- [实施计划](docs/PLAN.md)
-- [Chunk 基础概念与工程目的](docs/CHUNKING.md)
-- [图片数据、编码与内存基础](docs/IMAGE_DATA_AND_MEMORY.md)
-- [VisualVM 使用指南](docs/VISUALVM.md)
+工程设计：
+
+- [实施计划](docs/engineering/PLAN.md)
+- [01 PDF 上传与任务建模](docs/engineering/01-pdf-upload.md)
+
+基础概念：
+
+- [Chunk 基础概念与工程目的](docs/concepts/CHUNKING.md)
+- [向量检索基础概念与技术选项](docs/concepts/VECTOR_RETRIEVAL.md)
+- [图片数据、编码与内存基础](docs/concepts/IMAGE_DATA_AND_MEMORY.md)
+- [VisualVM 使用指南](docs/concepts/VISUALVM.md)

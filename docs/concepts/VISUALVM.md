@@ -108,7 +108,8 @@ java.lang.String
 
 VisualVM 主要观察选中的 JVM 进程，并不能完整代表整台服务器的内存：
 
-- Spring Boot 和本地 OpenSearch 是两个 JVM，需要分别选择进程
+- VisualVM 只能观察 Spring Boot JVM，不能观察 PostgreSQL 和 pgvector 的进程内存
+- 如果未来引入 OpenSearch，它是另一个 JVM，需要单独选择对应进程
 - LibreOffice 等 Word 转换子进程不属于 Spring Boot JVM
 - 操作系统文件页缓存不会完整体现在 JVM Heap 中
 - 部分直接内存和本地库内存需要结合 Native Memory Tracking 排查

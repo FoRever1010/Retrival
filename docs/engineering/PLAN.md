@@ -1,12 +1,16 @@
 # 检索服务实施计划
 
-## 1. 项目目标
+_面向少量 PDF 的 Java 检索服务工程路线、已确认边界与渐进式交付阶段。_
+
+---
+
+## 🎯 1. 项目目标
 
 使用 Java 构建一套面向少量 PDF（几本到十几本）的完整检索服务。
 
 项目不追求企业级请求量，但需要覆盖接近生产系统的完整链路：文档导入、解析、分块、索引、混合召回、重排、引用，以及后续可选的 LLM 问答和效果评测。
 
-## 2. 已确定的原则
+## 📋 2. 已确定的原则
 
 - 主要开发语言使用 Java。
 - 初期采用模块化单体，不立即拆分微服务。
@@ -14,7 +18,7 @@
 - 优先保证检索结果可解释、可追溯到原 PDF 页码。
 - 先验证检索质量，再接入 LLM 生成答案。
 - 数据规模虽小，仍保留异步任务、幂等、失败重试和可观测性等生产化设计。
-- 在线接口使用 Spring MVC；后台任务使用数据库任务表和有界线程池，当前不引入 Project Reactor。
+- 在线接口使用 Spring MVC；后台任务使用有界线程池，任务状态仅供运行时实时查询，当前不持久化，也不引入 Project Reactor。
 
 ### 2.1 PDF 输入范围
 
@@ -36,7 +40,7 @@
 - OCR、Embedding、Rerank 和 LLM 均使用外部推理服务，本地不部署 Python 模型服务或 GPU 推理任务。
 - 引用同时保留 PDF 实际页码 `pdfPageNumber`；能够识别时，再保存印刷页码 `printedPageLabel`。
 
-## 3. 目标链路
+## ⚙️ 3. 目标链路
 
 ```text
 PDF 上传
@@ -54,7 +58,7 @@ PDF 上传
   -> 可选：LLM 生成带引用的答案
 ```
 
-## 4. API 能力规划
+## 🌐 4. API 能力规划
 
 ### `/search`
 
@@ -75,15 +79,15 @@ PDF 上传
 
 执行离线检索评测，用于区分“检索是否准确”和“回答是否准确”。该能力默认作为内部工具或管理接口，不对普通用户开放。
 
-## 5. Java 代码分层
+## 📦 5. Java 代码分层
 
 ```text
 controller   HTTP API 与参数校验
 service      业务流程及检索链路编排
-repository   PostgreSQL 持久化访问
+repository   关系型数据库持久化访问
 entity       持久化实体
 dto          API 请求与响应对象
-client       OCR、模型和 OpenSearch 客户端
+client       OCR、模型和检索引擎客户端
 config       Spring 与基础设施配置
 job          异步任务及调度入口
 exception    业务异常与统一错误处理
@@ -91,21 +95,22 @@ exception    业务异常与统一错误处理
 
 `service` 层内部继续按 `ingestion`、`parsing`、`chunking`、`indexing`、`search`、`answer` 和 `evaluation` 划分业务子包。项目初期仍是单个 Spring Boot 应用，不拆分为独立服务。
 
-## 6. 候选技术栈
+## 🔧 6. 候选技术栈
 
 以下技术栈是当前建议，后续讨论确认后再固定版本和实现方式：
 
 - Java 17（当前脚手架版本，可在部署环境确定后升级到 Java 21）
 - Spring Boot 4.0.7
-- PostgreSQL：文档元数据、任务状态、版本和权限信息
-- OpenSearch：BM25 全文检索、向量检索、过滤和高亮
+- PostgreSQL：文档元数据、Chunk 和全文检索
+- pgvector：Child Chunk 向量存储和相似度检索
+- Java 中文分词与结果融合：连接关键词召回和向量召回
 - Apache PDFBox：PDF 文本及页码提取
 - OCR、Embedding、Rerank、LLM：通过自定义 Java Client 接口适配外部模型 API
 - Flyway：数据库结构版本管理
-- Testcontainers：数据库和搜索引擎集成测试
+- Testcontainers：PostgreSQL 和 pgvector 集成测试
 - Micrometer + OpenTelemetry：指标、日志关联和链路追踪
 
-## 7. 渐进式实施阶段
+## 🚀 7. 渐进式实施阶段
 
 ### 阶段 0：需求与技术决策
 
@@ -114,14 +119,14 @@ exception    业务异常与统一错误处理
 - [x] 确认第一版图表范围：保留可提取文字和图注，不做图像语义理解及表格结构还原。
 - [x] 确认模型边界：OCR、Embedding、Rerank 和 LLM 均由 Java 调用外部 API。
 - 确认是否需要用户、知识库和文档级权限隔离。
-- 对比并确定索引方案：OpenSearch，或 PostgreSQL 全文检索 + pgvector。
+- [x] 确定索引方案：单机部署 PostgreSQL + pgvector，当前不使用 OpenSearch。选型背景见[向量检索基础概念与技术选项](../concepts/VECTOR_RETRIEVAL.md)。
 - 确定 Embedding、Rerank 和 LLM 的模型来源及调用方式。
 
 交付物：架构决策记录、领域模型和 API 草案。
 
 ### 阶段 1：最小检索闭环
 
-- 上传并保存 PDF。
+- 按 [01 PDF 上传与任务建模](01-pdf-upload.md) 上传并保存 PDF。
 - 使用 PDFBox 按页提取文本。
 - 实现逐页文本层质量检测，并对低质量页面调用外部 OCR API。
 - 保存 OCR 文本、坐标、置信度和页码映射。
@@ -163,15 +168,15 @@ exception    业务异常与统一错误处理
 
 ### 阶段 5：生产化补齐
 
-- 使用数据库任务表实现异步处理、重试和失败恢复。
-- 实现文档版本、重复上传检测和索引重建。
+- 根据实际部署需求，再评估任务持久化、自动重试和失败恢复。
+- 实现重复上传检测和索引重建。
 - 增加健康检查、指标、结构化日志和链路追踪。
 - 增加限流、超时、熔断和模型调用降级。
 - 编写部署说明、运维手册和故障排查文档。
 
 交付物：适合低请求量部署、但具备完整工程链路的服务。
 
-## 8. 暂不引入
+## 🚫 8. 暂不引入
 
 - Kafka 等独立消息中间件
 - Kubernetes
@@ -181,16 +186,22 @@ exception    业务异常与统一错误处理
 - 病例敏感信息识别与脱敏
 - 图片内容语义理解
 - 表格行列结构还原
+- `DocumentVersion` 和同一逻辑文档的多版本管理
+- `ProcessingJob` 数据库表和任务历史持久化
+- OpenSearch 和独立向量数据库
 
 这些能力只有在请求量、部署规模或团队协作方式确实需要时再引入。
 
-## 9. 下一步讨论
+## 📍 9. 当前工程需求
 
-已确认同时支持精确事实检索和综合总结，并采用“小 Child Chunk 召回 + 大 Parent Chunk 上下文”的父子分块方案。基础概念和工程目的见 [CHUNKING.md](CHUNKING.md)。
+具体需求使用“数字 + 简短事项”的独立文件维护，总计划只保留路线和入口，避免混入单项设计细节。
 
-下一轮细化 Chunk 领域模型、结构感知切分规则和文档上传 API。
+- 当前需求：[01 PDF 上传与任务建模](01-pdf-upload.md)
+- 后续需求：完成当前需求后再创建 `02-...md`
 
-## 10. 当前进度
+父子分块的基础概念和工程目的见 [CHUNKING.md](../concepts/CHUNKING.md)。
+
+## ✅ 10. 当前进度
 
 - [x] 创建 Spring Boot 模块化单体脚手架。
 - [x] 配置 Maven Wrapper、Web MVC、Validation 和 Actuator。
@@ -198,4 +209,7 @@ exception    业务异常与统一错误处理
 - [x] 确认 PDF 输入特征及第一版图表处理范围。
 - [x] 确认 PDFBox + 外部 OCR API 的解析边界。
 - [x] 确认典型检索问题与父子分块策略。
-- [ ] 设计文档领域模型与上传 API。
+- [x] 明确 PDF 上传、文件存储和任务创建的第一版边界。
+- [x] 确定 PostgreSQL + pgvector 单机检索方案。
+- [ ] 细化 `Document` 字段、运行时任务状态及 API 请求响应模型。
+- [ ] 实现 PDF 流式上传、本地文件存储和任务记录。
